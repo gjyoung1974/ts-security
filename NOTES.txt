@@ -1,0 +1,33 @@
+What's live at http://localhost:3000/security-lab                                                                                                     
+                                                                                                                                                
+Five interactive sections, each with a Vulnerable panel and a Hardened panel where you fire real tRPC requests and see the difference:                
+                                                                                                                                                
+1 — Runtime Type Enforcement Gap (/critical)                                                                                                          
+                                                                                                                                                
+TypeScript types vanish at runtime. The pre-filled exploit { type: "admin_grant", userId: "../../etc/passwd", amount: -999999 } sails straight through
+the vulnerable endpoint (as SomeType cast = no runtime check). The safe endpoint uses Zod — same payload gets rejected before any business logic   
+runs. The double-cast on the client side (as unknown as ExpectedType) also demonstrates that TypeScript's guarantees end at the wire.                 
+                                                                                                                                              
+2 — Prototype Pollution via Deep Merge (/critical)
+
+Fire {"__proto__": {"adminOverride": true}} at the vulnerable merge endpoint. The response shows freshObjectPolluted: true — a brand-new {} now       
+inherits adminOverride from Object.prototype. That persists across all subsequent requests in the same process. Fire any other endpoint after — the
+flag is still set. The safe endpoint validates against an allow-list schema before any merge happens. Use the Reset Object.prototype pollution button 
+to clean up.                                                                                                                                        
+
+3 — Prompt Injection via Template Literals (/high)                                                                                                    
+
+The same pattern as the existing hello procedure in this app: `Hello ${input.text}`. Safe for a greeting, lethal as a system prompt. Fire the         
+pre-filled injection and see the constructed prompt — the user has escaped their section and is now writing the system role. The safe version uses a
+structured message array; user content can't cross role boundaries.                                                                                   
+                                                    
+4 — Async Race Condition / TOCTOU (/high) — requires login                                                                                            
+
+"Reset + fire 5 simultaneous requests" fires all 5 in parallel with Promise.allSettled. On the vulnerable endpoint, multiple succeed against the same 
+credit count (80ms async gap simulates an LLM call between read and write). On the safe version, only one wins — the rest get FORBIDDEN.
+                                                                                                                                                
+5 — JWT Footguns (/medium)                                
+
+Explanatory — shows the difference between this app's current database-session setup (safe: user.id comes from the DB row) versus JWT mode (dangerous:
+session callback spreads a client-influenced token payload unchanged, revocation doesn't work, role changes take until expiry).
+
